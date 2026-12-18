@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: jodgym_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jodgym
+      POSTGRES_PASSWORD: jodgym_dev_secret
+      POSTGRES_DB: jodgym
+    ports:
+      - "5432:5432"
+    volumes:
+      - jodgym_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jodgym -d jodgym"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  jodgym_pgdata:
