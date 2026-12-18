@@ -3,9 +3,32 @@ import { cors } from 'hono/cors';
 import { requestId } from 'hono/request-id';
 import { SYSTEM_EXERCISES_SEED } from '../drizzle/seed-data';
 import { env } from './config/env';
+import type { OAuthProvider, VerifiedOAuthIdentity } from './lib/oauth-verifier';
+import { rateLimit } from './middlewares/rate-limit.middleware';
+import { createAuthRoutes } from './modules/auth/auth.routes';
+import { createSyncRoutes } from './modules/sync/sync.routes';
+import { createUsersRoutes } from './modules/users/users.routes';
+import { InMemoryDataStore } from './storage/memory-store';
+import { PostgresDataStore } from './storage/postgres-store';
+import type { BackendDataStore } from './storage/types';
 
-export function createApp() {
+export interface CreateAppOptions {
+  store?: BackendDataStore;
+  jwtSecret?: string;
+  enableRateLimit?: boolean;
+  verifyOAuth?: (params: {
+    provider: OAuthProvider;
+    idToken: string;
+    fallbackDisplayName?: string | null;
+  }) => Promise<VerifiedOAuthIdentity>;
+}
+
+export function createApp(options: CreateAppOptions = {}) {
   const app = new Hono();
+  const useMemoryFallback = process.env.USE_IN_MEMORY_DB === 'true';
+  const store =
+    options.store ??
+    (useMemoryFallback ? new InMemoryDataStore() : new PostgresDataStore());
 
   const allowedOrigins = env.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())
@@ -25,16 +48,27 @@ export function createApp() {
     }),
   );
 
+  if (options.enableRateLimit !== false && env.NODE_ENV !== 'test') {
+    app.use(
+      '/api/v1/auth/*',
+      rateLimit({ windowMs: 60_000, maxRequests: 40, keyPrefix: 'auth' }),
+    );
+    app.use(
+      '/api/v1/sync/*',
+      rateLimit({ windowMs: 60_000, maxRequests: 180, keyPrefix: 'sync' }),
+    );
+  }
+
   app.get('/health', (c) => {
     return c.json({
       ok: true,
       service: 'jodgym-be',
       runtime: 'bun',
+      storage: useMemoryFallback || options.store ? 'memory' : 'postgresql',
       timestamp: new Date().toISOString(),
     });
   });
 
-  // Public canonical system exercises catalog (mirrors offline seed IDs)
   app.get('/api/v1/exercises/system', (c) => {
     const muscleGroup = c.req.query('muscle_group');
     const items = muscleGroup
@@ -47,6 +81,31 @@ export function createApp() {
       data: items,
     });
   });
+
+  app.route(
+    '/api/v1/auth',
+    createAuthRoutes({
+      store,
+      jwtSecret: options.jwtSecret,
+      verifyOAuth: options.verifyOAuth,
+    }),
+  );
+
+  app.route(
+    '/api/v1/users',
+    createUsersRoutes({
+      store,
+      jwtSecret: options.jwtSecret,
+    }),
+  );
+
+  app.route(
+    '/api/v1/sync',
+    createSyncRoutes({
+      store,
+      jwtSecret: options.jwtSecret,
+    }),
+  );
 
   app.notFound((c) => {
     return c.json(
