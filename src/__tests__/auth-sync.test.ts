@@ -229,4 +229,110 @@ describe('JodGym_BE Auth, Account Deletion & Single-Roundtrip LWW Sync', () => {
     expect(deltaBody.changes.workout_sessions.length).toBe(1);
     expect(deltaBody.changes.workout_sets[0]?.weightKg).toBe(90);
   });
+
+  it('syncs Coach profile attributes, publishes Global workout presets, and serves Community explorer', async () => {
+    const store = new InMemoryDataStore();
+    const app = createApp({ store, jwtSecret: TEST_SECRET, enableRateLimit: false });
+
+    const regRes = await app.request('/api/v1/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'vtaper@jodgym.app',
+        password: 'StrongPassword123!',
+        displayName: 'บีม V-Taper',
+      }),
+    });
+    const regBody = (await regRes.json()) as {
+      data: {
+        accessToken: string;
+        user: { id: string };
+        profile: { id: string; createdAt: string };
+      };
+    };
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${regBody.data.accessToken}`,
+    };
+
+    const sharedPresetId = '55555555-5555-4000-8000-555555555555';
+    const pushRes = await app.request('/api/v1/sync/push', {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        profiles: [
+          {
+            id: regBody.data.profile.id,
+            userId: regBody.data.user.id,
+            displayName: 'บีม V-Taper',
+            goalType: 'bulk',
+            targetKcal: 2550,
+            targetProteinG: 150,
+            targetCarbsG: 310,
+            targetFatG: 72,
+            bodyweightKg: 74,
+            unitSystem: 'metric',
+            defaultRestSeconds: 90,
+            gender: 'male',
+            age: 26,
+            heightCm: 176,
+            trainingDaysPerWeek: 4,
+            physiqueGoal: 'v_taper',
+            onboardingCompleted: true,
+            createdAt: regBody.data.profile.createdAt,
+            updatedAt: new Date(Date.now() + 10_000).toISOString(),
+            deletedAt: null,
+          },
+        ],
+        workout_presets: [
+          {
+            id: sharedPresetId,
+            userId: regBody.data.user.id,
+            authorName: 'บีม V-Taper',
+            title: 'เซตไหล่กว้างประจำเดือนของบีม',
+            description: 'เล่นซ้ำทุกวันอังคาร-ศุกร์ ไหล่ข้างขึ้นไวมาก',
+            focusTag: 'v_taper',
+            genderTarget: 'male',
+            isPublic: true,
+            cloneCount: 0,
+            items: [
+              {
+                exerciseId: '00000000-0000-4000-8000-000000000011',
+                exerciseName: 'Dumbbell Lateral Raise',
+                exerciseNameTh: 'ดัมเบลแลทเทอรัลเรส (ยกไหล่ข้าง)',
+                muscleGroup: 'shoulders',
+                equipmentType: 'dumbbell',
+                targetSets: 4,
+                targetRepsLabel: '12-15',
+                defaultReps: 15,
+                restSeconds: 60,
+              },
+            ],
+            createdAt: '2026-12-22T07:00:00.000Z',
+            updatedAt: '2026-12-22T07:00:00.000Z',
+            deletedAt: null,
+          },
+        ],
+      }),
+    });
+    expect(pushRes.status).toBe(200);
+
+    // Public Explorer endpoint works without auth and includes both Coach & User-shared presets
+    const pubRes = await app.request('/api/v1/presets/public?focus=v_taper&gender=male');
+    expect(pubRes.status).toBe(200);
+    const pubBody = (await pubRes.json()) as {
+      ok: boolean;
+      data: Array<{ id: string; title: string; cloneCount: number }>;
+    };
+    expect(pubBody.ok).toBe(true);
+    expect(pubBody.data.some((p) => p.id === sharedPresetId)).toBe(true);
+
+    // Clone counter increments cleanly
+    const cloneRes = await app.request(`/api/v1/presets/${sharedPresetId}/clone`, {
+      method: 'POST',
+    });
+    expect(cloneRes.status).toBe(200);
+    const cloneBody = (await cloneRes.json()) as { ok: boolean; cloneCount: number };
+    expect(cloneBody.cloneCount).toBe(1);
+  });
 });

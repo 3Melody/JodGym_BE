@@ -6,6 +6,7 @@ import { SYSTEM_EXERCISES_SEED } from './db/seed-data.js';
 import type { OAuthProvider, VerifiedOAuthIdentity } from './lib/oauth-verifier.js';
 import { rateLimit } from './middlewares/rate-limit.middleware.js';
 import { createAuthRoutes } from './modules/auth/auth.routes.js';
+import { createPresetsRoutes } from './modules/presets/presets.routes.js';
 import { createSyncRoutes } from './modules/sync/sync.routes.js';
 import { createUsersRoutes } from './modules/users/users.routes.js';
 import { InMemoryDataStore } from './storage/memory-store.js';
@@ -71,7 +72,7 @@ export function createApp(options: CreateAppOptions = {}, appInstance?: Hono) {
     return c.json({
       ok: true,
       service: 'jodgym-be',
-      version: '1.0.6',
+      version: '1.1.0',
       health: '/health',
     });
   });
@@ -80,7 +81,7 @@ export function createApp(options: CreateAppOptions = {}, appInstance?: Hono) {
     return c.json({
       ok: true,
       service: 'jodgym-be',
-      version: '1.0.6',
+      version: '1.1.0',
       runtime: typeof Bun !== 'undefined' ? 'bun' : 'node',
       storage: useMemoryFallback || options.store ? 'memory' : 'postgresql',
       databaseConfigured: envStatus.hasDatabaseUrl,
@@ -117,6 +118,13 @@ export function createApp(options: CreateAppOptions = {}, appInstance?: Hono) {
     createUsersRoutes({
       store,
       jwtSecret: options.jwtSecret,
+    }),
+  );
+
+  app.route(
+    '/api/v1/presets',
+    createPresetsRoutes({
+      store,
     }),
   );
 

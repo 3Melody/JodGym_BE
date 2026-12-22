@@ -4,6 +4,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   numeric,
   pgTable,
   text,
@@ -11,6 +12,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { WorkoutPresetItemDto } from '../../contracts/sync.contract.js';
 
 // ----------------------------------------------------------------------------
 // 1. AUTHENTICATION TABLES
@@ -79,6 +81,21 @@ export const profiles = pgTable(
       .default('metric')
       .notNull(),
     defaultRestSeconds: integer('default_rest_seconds').default(90).notNull(),
+    gender: text('gender', { enum: ['male', 'female'] }),
+    age: integer('age'),
+    heightCm: numeric('height_cm', { precision: 5, scale: 1 }),
+    trainingDaysPerWeek: integer('training_days_per_week'),
+    physiqueGoal: text('physique_goal', {
+      enum: [
+        'v_taper',
+        'lean_defined',
+        'muscle_mass',
+        'hourglass_glutes',
+        'lean_toned',
+        'athletic_fit',
+      ],
+    }),
+    onboardingCompleted: boolean('onboarding_completed').default(false).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     serverUpdatedAt: timestamp('server_updated_at', { withTimezone: true })
@@ -256,9 +273,53 @@ export const foodLogs = pgTable(
   (table) => [index('idx_food_logs_sync_seq').on(table.userId, table.syncSeq)],
 );
 
+export const workoutPresets = pgTable(
+  'workout_presets',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    authorName: text('author_name').default('นักเพาะกาย').notNull(),
+    title: text('title').notNull(),
+    description: text('description'),
+    focusTag: text('focus_tag', {
+      enum: [
+        'general',
+        'v_taper',
+        'lean_defined',
+        'muscle_mass',
+        'hourglass_glutes',
+        'lean_toned',
+        'athletic_fit',
+      ],
+    })
+      .default('general')
+      .notNull(),
+    genderTarget: text('gender_target', { enum: ['male', 'female', 'all'] })
+      .default('all')
+      .notNull(),
+    isPublic: boolean('is_public').default(false).notNull(),
+    cloneCount: integer('clone_count').default(0).notNull(),
+    items: jsonb('items').$type<WorkoutPresetItemDto[]>().default([]).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    serverUpdatedAt: timestamp('server_updated_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    syncSeq: bigint('sync_seq', { mode: 'number' }).default(0).notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('idx_workout_presets_user_sync_seq').on(table.userId, table.syncSeq),
+    index('idx_workout_presets_public').on(table.isPublic, table.cloneCount),
+  ],
+);
+
 export type UserRecord = typeof users.$inferSelect;
 export type ProfileRecord = typeof profiles.$inferSelect;
 export type ExerciseRecord = typeof exercises.$inferSelect;
+export type WorkoutPresetRecord = typeof workoutPresets.$inferSelect;
 export type WorkoutSessionRecord = typeof workoutSessions.$inferSelect;
 export type WorkoutSetRecord = typeof workoutSets.$inferSelect;
 export type FoodItemRecord = typeof foodItems.$inferSelect;

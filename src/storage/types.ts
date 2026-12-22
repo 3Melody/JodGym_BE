@@ -4,6 +4,7 @@ import type {
   FoodLogDto,
   ProfileDto,
   SyncBatchPayload,
+  WorkoutPresetDto,
   WorkoutSessionDto,
   WorkoutSetDto,
 } from '../contracts/sync.contract.js';
@@ -30,6 +31,7 @@ export interface SyncPullResult {
   changes: {
     profiles: ProfileDto[];
     exercises: ExerciseDto[];
+    workout_presets: WorkoutPresetDto[];
     workout_sessions: WorkoutSessionDto[];
     workout_sets: WorkoutSetDto[];
     food_items: FoodItemDto[];
@@ -37,6 +39,13 @@ export interface SyncPullResult {
   };
   nextSeq: number;
   hasMore: boolean;
+}
+
+export interface PublicPresetsFilter {
+  focus?: string;
+  gender?: 'male' | 'female' | 'all';
+  q?: string;
+  limit?: number;
 }
 
 export interface BackendDataStore {
@@ -77,4 +86,7 @@ export interface BackendDataStore {
     afterSeq: number,
     limit: number,
   ): Promise<SyncPullResult>;
+
+  listPublicPresets(filter?: PublicPresetsFilter): Promise<WorkoutPresetDto[]>;
+  incrementPresetCloneCount(presetId: string): Promise<number | null>;
 }

@@ -1,14 +1,16 @@
-import { and, asc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import type {
   ExerciseDto,
   FoodItemDto,
   FoodLogDto,
   ProfileDto,
   SyncBatchPayload,
+  WorkoutPresetDto,
   WorkoutSessionDto,
   WorkoutSetDto,
 } from '../contracts/sync.contract.js';
-import { getDb } from '../db/client.js';
+import { ensureRuntimeSchemaUpgraded, getDb } from '../db/client.js';
+import { OFFICIAL_COACH_PRESETS } from '../db/coach-presets-seed.js';
 import {
   type ExerciseRecord,
   exercises,
@@ -22,13 +24,20 @@ import {
   refreshTokens,
   type UserRecord,
   users,
+  type WorkoutPresetRecord,
+  workoutPresets,
   type WorkoutSessionRecord,
   type WorkoutSetRecord,
   workoutSessions,
   workoutSets,
 } from '../db/schema/index.js';
 import type { OAuthProvider } from '../lib/oauth-verifier.js';
-import type { BackendDataStore, StoredUser, SyncPullResult } from './types.js';
+import type {
+  BackendDataStore,
+  PublicPresetsFilter,
+  StoredUser,
+  SyncPullResult,
+} from './types.js';
 
 function mapUser(row: UserRecord): StoredUser {
   return {
@@ -53,6 +62,12 @@ function mapProfile(row: ProfileRecord): ProfileDto {
     bodyweightKg: row.bodyweightKg !== null ? Number(row.bodyweightKg) : null,
     unitSystem: row.unitSystem,
     defaultRestSeconds: row.defaultRestSeconds,
+    gender: row.gender ?? null,
+    age: row.age ?? null,
+    heightCm: row.heightCm !== null && row.heightCm !== undefined ? Number(row.heightCm) : null,
+    trainingDaysPerWeek: row.trainingDaysPerWeek ?? null,
+    physiqueGoal: row.physiqueGoal ?? null,
+    onboardingCompleted: Boolean(row.onboardingCompleted),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     serverUpdatedAt: row.serverUpdatedAt.toISOString(),
@@ -162,8 +177,30 @@ function mapFoodLog(row: FoodLogRecord): FoodLogDto {
   };
 }
 
+function mapWorkoutPreset(row: WorkoutPresetRecord): WorkoutPresetDto {
+  return {
+    id: row.id,
+    userId: row.userId,
+    authorName: row.authorName,
+    title: row.title,
+    description: row.description,
+    focusTag: row.focusTag,
+    genderTarget: row.genderTarget,
+    isPublic: row.isPublic,
+    isSystemCoach: false,
+    cloneCount: row.cloneCount,
+    items: Array.isArray(row.items) ? row.items : [],
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    serverUpdatedAt: row.serverUpdatedAt.toISOString(),
+    syncSeq: row.syncSeq,
+    deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
+  };
+}
+
 export class PostgresDataStore implements BackendDataStore {
   async findUserByEmail(email: string): Promise<StoredUser | null> {
+    await ensureRuntimeSchemaUpgraded();
     const db = getDb();
     const normalized = email.trim().toLowerCase();
     const rows = await db
@@ -183,6 +220,7 @@ export class PostgresDataStore implements BackendDataStore {
   }
 
   async getProfileByUserId(userId: string): Promise<ProfileDto | null> {
+    await ensureRuntimeSchemaUpgraded();
     const db = getDb();
     const rows = await db
       .select()
@@ -200,6 +238,7 @@ export class PostgresDataStore implements BackendDataStore {
     goalType?: 'cut' | 'maintain' | 'bulk';
     unitSystem?: 'metric' | 'imperial';
   }): Promise<{ user: StoredUser; profile: ProfileDto }> {
+    await ensureRuntimeSchemaUpgraded();
     const db = getDb();
     return db.transaction(async (tx) => {
       const normalizedEmail = params.email.trim().toLowerCase();
@@ -413,12 +452,14 @@ export class PostgresDataStore implements BackendDataStore {
     userId: string,
     batch: SyncBatchPayload,
   ): Promise<SyncBatchPayload> {
+    await ensureRuntimeSchemaUpgraded();
     const db = getDb();
 
     return db.transaction(async (tx) => {
       const applied: SyncBatchPayload = {
         profiles: [],
         exercises: [],
+        workout_presets: [],
         workout_sessions: [],
         workout_sets: [],
         food_items: [],
@@ -442,6 +483,15 @@ export class PostgresDataStore implements BackendDataStore {
               item.bodyweightKg !== null ? String(item.bodyweightKg) : null,
             unitSystem: item.unitSystem,
             defaultRestSeconds: item.defaultRestSeconds,
+            gender: item.gender ?? null,
+            age: item.age ?? null,
+            heightCm:
+              item.heightCm !== null && item.heightCm !== undefined
+                ? String(item.heightCm)
+                : null,
+            trainingDaysPerWeek: item.trainingDaysPerWeek ?? null,
+            physiqueGoal: item.physiqueGoal ?? null,
+            onboardingCompleted: item.onboardingCompleted ?? false,
             createdAt: new Date(item.createdAt),
             updatedAt: new Date(item.updatedAt),
             deletedAt: item.deletedAt ? new Date(item.deletedAt) : null,
@@ -459,6 +509,15 @@ export class PostgresDataStore implements BackendDataStore {
                 item.bodyweightKg !== null ? String(item.bodyweightKg) : null,
               unitSystem: item.unitSystem,
               defaultRestSeconds: item.defaultRestSeconds,
+              gender: item.gender ?? null,
+              age: item.age ?? null,
+              heightCm:
+                item.heightCm !== null && item.heightCm !== undefined
+                  ? String(item.heightCm)
+                  : null,
+              trainingDaysPerWeek: item.trainingDaysPerWeek ?? null,
+              physiqueGoal: item.physiqueGoal ?? null,
+              onboardingCompleted: item.onboardingCompleted ?? false,
               updatedAt: new Date(item.updatedAt),
               deletedAt: item.deletedAt ? new Date(item.deletedAt) : null,
             },
@@ -541,6 +600,44 @@ export class PostgresDataStore implements BackendDataStore {
           .returning();
 
         if (rows[0]) applied.food_items.push(mapFoodItem(rows[0]));
+      }
+
+      // Priority 2c: workout_presets (personal & shared community presets)
+      for (const item of batch.workout_presets ?? []) {
+        const rows = await tx
+          .insert(workoutPresets)
+          .values({
+            id: item.id,
+            userId,
+            authorName: item.authorName?.trim() || 'นักเพาะกาย',
+            title: item.title,
+            description: item.description,
+            focusTag: item.focusTag,
+            genderTarget: item.genderTarget,
+            isPublic: item.isPublic,
+            items: item.items,
+            createdAt: new Date(item.createdAt),
+            updatedAt: new Date(item.updatedAt),
+            deletedAt: item.deletedAt ? new Date(item.deletedAt) : null,
+          })
+          .onConflictDoUpdate({
+            target: workoutPresets.id,
+            set: {
+              authorName: item.authorName?.trim() || 'นักเพาะกาย',
+              title: item.title,
+              description: item.description,
+              focusTag: item.focusTag,
+              genderTarget: item.genderTarget,
+              isPublic: item.isPublic,
+              items: item.items,
+              updatedAt: new Date(item.updatedAt),
+              deletedAt: item.deletedAt ? new Date(item.deletedAt) : null,
+            },
+            setWhere: eq(workoutPresets.userId, userId),
+          })
+          .returning();
+
+        if (rows[0]) applied.workout_presets.push(mapWorkoutPreset(rows[0]));
       }
 
       // Priority 3: workout_sessions
@@ -706,6 +803,7 @@ export class PostgresDataStore implements BackendDataStore {
     afterSeq: number,
     limit: number,
   ): Promise<SyncPullResult> {
+    await ensureRuntimeSchemaUpgraded();
     const db = getDb();
 
     return db.transaction(
@@ -713,6 +811,7 @@ export class PostgresDataStore implements BackendDataStore {
         const [
           profileRows,
           exerciseRows,
+          presetRows,
           sessionRows,
           setRows,
           foodItemRows,
@@ -734,6 +833,17 @@ export class PostgresDataStore implements BackendDataStore {
               ),
             )
             .orderBy(asc(exercises.syncSeq))
+            .limit(limit + 1),
+          tx
+            .select()
+            .from(workoutPresets)
+            .where(
+              and(
+                eq(workoutPresets.userId, userId),
+                gt(workoutPresets.syncSeq, afterSeq),
+              ),
+            )
+            .orderBy(asc(workoutPresets.syncSeq))
             .limit(limit + 1),
           tx
             .select()
@@ -771,6 +881,7 @@ export class PostgresDataStore implements BackendDataStore {
         const hasMore =
           profileRows.length > limit ||
           exerciseRows.length > limit ||
+          presetRows.length > limit ||
           sessionRows.length > limit ||
           setRows.length > limit ||
           foodItemRows.length > limit ||
@@ -778,6 +889,7 @@ export class PostgresDataStore implements BackendDataStore {
 
         const slicedProfiles = profileRows.slice(0, limit).map(mapProfile);
         const slicedExercises = exerciseRows.slice(0, limit).map(mapExercise);
+        const slicedPresets = presetRows.slice(0, limit).map(mapWorkoutPreset);
         const slicedSessions = sessionRows.slice(0, limit).map(mapWorkoutSession);
         const slicedSets = setRows.slice(0, limit).map(mapWorkoutSet);
         const slicedFoodItems = foodItemRows.slice(0, limit).map(mapFoodItem);
@@ -787,6 +899,7 @@ export class PostgresDataStore implements BackendDataStore {
           afterSeq,
           ...slicedProfiles.map((r) => r.syncSeq ?? afterSeq),
           ...slicedExercises.map((r) => r.syncSeq ?? afterSeq),
+          ...slicedPresets.map((r) => r.syncSeq ?? afterSeq),
           ...slicedSessions.map((r) => r.syncSeq ?? afterSeq),
           ...slicedSets.map((r) => r.syncSeq ?? afterSeq),
           ...slicedFoodItems.map((r) => r.syncSeq ?? afterSeq),
@@ -797,6 +910,7 @@ export class PostgresDataStore implements BackendDataStore {
           changes: {
             profiles: slicedProfiles,
             exercises: slicedExercises,
+            workout_presets: slicedPresets,
             workout_sessions: slicedSessions,
             workout_sets: slicedSets,
             food_items: slicedFoodItems,
@@ -811,5 +925,73 @@ export class PostgresDataStore implements BackendDataStore {
         accessMode: 'read only',
       },
     );
+  }
+
+  async listPublicPresets(filter?: PublicPresetsFilter): Promise<WorkoutPresetDto[]> {
+    await ensureRuntimeSchemaUpgraded();
+    const db = getDb();
+
+    const dbRows = await db
+      .select()
+      .from(workoutPresets)
+      .where(
+        and(
+          eq(workoutPresets.isPublic, true),
+          isNull(workoutPresets.deletedAt),
+        ),
+      )
+      .orderBy(desc(workoutPresets.cloneCount), desc(workoutPresets.updatedAt))
+      .limit(100);
+
+    const community = dbRows.map(mapWorkoutPreset);
+    const combined = [...OFFICIAL_COACH_PRESETS, ...community];
+
+    const focus = filter?.focus?.trim();
+    const gender = filter?.gender;
+    const q = filter?.q?.trim().toLowerCase();
+
+    const filtered = combined.filter((item) => {
+      if (focus && focus !== 'all' && item.focusTag !== focus) return false;
+      if (
+        gender &&
+        gender !== 'all' &&
+        item.genderTarget !== 'all' &&
+        item.genderTarget !== gender
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay = `${item.title} ${item.description ?? ''} ${item.authorName}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => b.cloneCount - a.cloneCount);
+    return filtered.slice(0, filter?.limit ?? 50);
+  }
+
+  async incrementPresetCloneCount(presetId: string): Promise<number | null> {
+    const coach = OFFICIAL_COACH_PRESETS.find((p) => p.id === presetId);
+    if (coach) {
+      return coach.cloneCount + 1;
+    }
+
+    await ensureRuntimeSchemaUpgraded();
+    const db = getDb();
+    const updated = await db
+      .update(workoutPresets)
+      .set({
+        cloneCount: sql`${workoutPresets.cloneCount} + 1`,
+      })
+      .where(
+        and(
+          eq(workoutPresets.id, presetId),
+          isNull(workoutPresets.deletedAt),
+        ),
+      )
+      .returning({ cloneCount: workoutPresets.cloneCount });
+
+    return updated[0]?.cloneCount ?? null;
   }
 }

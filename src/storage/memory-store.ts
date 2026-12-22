@@ -4,13 +4,16 @@ import type {
   FoodLogDto,
   ProfileDto,
   SyncBatchPayload,
+  WorkoutPresetDto,
   WorkoutSessionDto,
   WorkoutSetDto,
 } from '../contracts/sync.contract.js';
+import { OFFICIAL_COACH_PRESETS } from '../db/coach-presets-seed.js';
 import { SYSTEM_EXERCISES_SEED } from '../db/seed-data.js';
 import type { OAuthProvider } from '../lib/oauth-verifier.js';
 import type {
   BackendDataStore,
+  PublicPresetsFilter,
   StoredRefreshToken,
   StoredUser,
   SyncPullResult,
@@ -32,6 +35,8 @@ export class InMemoryDataStore implements BackendDataStore {
   private refreshTokens = new Map<string, StoredRefreshToken>();
   private profiles = new Map<string, ProfileDto>(); // keyed by userId
   private exercises = new Map<string, ExerciseDto>();
+  private presets = new Map<string, WorkoutPresetDto>();
+  private coachCloneCounts = new Map<string, number>();
   private sessions = new Map<string, WorkoutSessionDto>();
   private sets = new Map<string, WorkoutSetDto>();
   private foodItems = new Map<string, FoodItemDto>();
@@ -110,6 +115,12 @@ export class InMemoryDataStore implements BackendDataStore {
       bodyweightKg: null,
       unitSystem: params.unitSystem ?? 'metric',
       defaultRestSeconds: 90,
+      gender: null,
+      age: null,
+      heightCm: null,
+      trainingDaysPerWeek: null,
+      physiqueGoal: null,
+      onboardingCompleted: false,
       createdAt: now,
       updatedAt: now,
       serverUpdatedAt: now,
@@ -198,6 +209,9 @@ export class InMemoryDataStore implements BackendDataStore {
     for (const [k, v] of this.exercises) {
       if (!v.isSystem && v.userId === userId) this.exercises.delete(k);
     }
+    for (const [k, v] of this.presets) {
+      if (v.userId === userId) this.presets.delete(k);
+    }
     for (const [k, v] of this.sessions) {
       if (v.userId === userId) this.sessions.delete(k);
     }
@@ -221,6 +235,7 @@ export class InMemoryDataStore implements BackendDataStore {
     const applied: SyncBatchPayload = {
       profiles: [],
       exercises: [],
+      workout_presets: [],
       workout_sessions: [],
       workout_sets: [],
       food_items: [],
@@ -263,6 +278,31 @@ export class InMemoryDataStore implements BackendDataStore {
       };
       this.exercises.set(item.id, next);
       applied.exercises.push(next);
+    }
+
+    for (const item of batch.workout_presets ?? []) {
+      const existing = this.presets.get(item.id);
+      if (existing && existing.userId !== userId) continue;
+      if (existing && !isNewerOrEqual(item.updatedAt, existing.updatedAt)) {
+        applied.workout_presets.push(existing);
+        continue;
+      }
+      const authorProfile = this.profiles.get(userId);
+      const next: WorkoutPresetDto = {
+        ...item,
+        userId,
+        authorName:
+          item.authorName?.trim() ||
+          authorProfile?.displayName?.trim() ||
+          'นักเพาะกาย',
+        isSystemCoach: false,
+        cloneCount: existing?.cloneCount ?? item.cloneCount ?? 0,
+        createdAt: existing?.createdAt ?? item.createdAt,
+        serverUpdatedAt: nowIso,
+        syncSeq: this.nextSeq(),
+      };
+      this.presets.set(item.id, next);
+      applied.workout_presets.push(next);
     }
 
     for (const item of batch.food_items) {
@@ -367,6 +407,9 @@ export class InMemoryDataStore implements BackendDataStore {
         (r) => r.isSystem || r.userId === userId,
       ),
     );
+    const wp = collect(
+      Array.from(this.presets.values()).filter((r) => r.userId === userId),
+    );
     const ws = collect(
       Array.from(this.sessions.values()).filter((r) => r.userId === userId),
     );
@@ -384,6 +427,7 @@ export class InMemoryDataStore implements BackendDataStore {
       afterSeq,
       ...p.sliced.map((r) => r.syncSeq ?? afterSeq),
       ...e.sliced.map((r) => r.syncSeq ?? afterSeq),
+      ...wp.sliced.map((r) => r.syncSeq ?? afterSeq),
       ...ws.sliced.map((r) => r.syncSeq ?? afterSeq),
       ...wset.sliced.map((r) => r.syncSeq ?? afterSeq),
       ...fi.sliced.map((r) => r.syncSeq ?? afterSeq),
@@ -394,6 +438,7 @@ export class InMemoryDataStore implements BackendDataStore {
       changes: {
         profiles: p.sliced,
         exercises: e.sliced,
+        workout_presets: wp.sliced,
         workout_sessions: ws.sliced,
         workout_sets: wset.sliced,
         food_items: fi.sliced,
@@ -403,10 +448,62 @@ export class InMemoryDataStore implements BackendDataStore {
       hasMore:
         p.overflow ||
         e.overflow ||
+        wp.overflow ||
         ws.overflow ||
         wset.overflow ||
         fi.overflow ||
         fl.overflow,
     };
+  }
+
+  async listPublicPresets(filter?: PublicPresetsFilter): Promise<WorkoutPresetDto[]> {
+    const coachItems = OFFICIAL_COACH_PRESETS.map((item) => ({
+      ...item,
+      cloneCount:
+        item.cloneCount + (this.coachCloneCounts.get(item.id) ?? 0),
+    }));
+    const userPublic = Array.from(this.presets.values()).filter(
+      (item) => item.isPublic && item.deletedAt === null,
+    );
+
+    const combined = [...coachItems, ...userPublic];
+    const focus = filter?.focus?.trim();
+    const gender = filter?.gender;
+    const q = filter?.q?.trim().toLowerCase();
+
+    const filtered = combined.filter((item) => {
+      if (focus && focus !== 'all' && item.focusTag !== focus) return false;
+      if (
+        gender &&
+        gender !== 'all' &&
+        item.genderTarget !== 'all' &&
+        item.genderTarget !== gender
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay = `${item.title} ${item.description ?? ''} ${item.authorName}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => b.cloneCount - a.cloneCount);
+    return filtered.slice(0, filter?.limit ?? 50);
+  }
+
+  async incrementPresetCloneCount(presetId: string): Promise<number | null> {
+    const coach = OFFICIAL_COACH_PRESETS.find((p) => p.id === presetId);
+    if (coach) {
+      const nextAdded = (this.coachCloneCounts.get(presetId) ?? 0) + 1;
+      this.coachCloneCounts.set(presetId, nextAdded);
+      return coach.cloneCount + nextAdded;
+    }
+
+    const existing = this.presets.get(presetId);
+    if (!existing || existing.deletedAt !== null) return null;
+    const nextCount = existing.cloneCount + 1;
+    this.presets.set(presetId, { ...existing, cloneCount: nextCount });
+    return nextCount;
   }
 }
