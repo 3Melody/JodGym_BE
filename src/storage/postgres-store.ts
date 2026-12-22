@@ -7,8 +7,8 @@ import type {
   SyncBatchPayload,
   WorkoutSessionDto,
   WorkoutSetDto,
-} from '../contracts/sync.contract';
-import { getDb } from '../db/client';
+} from '../contracts/sync.contract.js';
+import { getDb } from '../db/client.js';
 import {
   type ExerciseRecord,
   exercises,
@@ -26,9 +26,9 @@ import {
   type WorkoutSetRecord,
   workoutSessions,
   workoutSets,
-} from '../db/schema';
-import type { OAuthProvider } from '../lib/oauth-verifier';
-import type { BackendDataStore, StoredUser, SyncPullResult } from './types';
+} from '../db/schema/index.js';
+import type { OAuthProvider } from '../lib/oauth-verifier.js';
+import type { BackendDataStore, StoredUser, SyncPullResult } from './types.js';
 
 function mapUser(row: UserRecord): StoredUser {
   return {

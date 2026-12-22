@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { jwtVerify, SignJWT } from 'jose';
-import { env } from '../config/env';
+import { env } from '../config/env.js';
 
 const scryptAsync = promisify(scrypt);
 

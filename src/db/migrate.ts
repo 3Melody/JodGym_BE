@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import postgres from 'postgres';
-import { env } from '../config/env';
+import { env } from '../config/env.js';
 
 async function runMigrations(): Promise<void> {
   const migrationsDir = join(import.meta.dir, '../../drizzle/migrations');

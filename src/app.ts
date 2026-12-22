@@ -1,16 +1,16 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { requestId } from 'hono/request-id';
-import { SYSTEM_EXERCISES_SEED } from '../drizzle/seed-data';
-import { env, envStatus } from './config/env';
-import type { OAuthProvider, VerifiedOAuthIdentity } from './lib/oauth-verifier';
-import { rateLimit } from './middlewares/rate-limit.middleware';
-import { createAuthRoutes } from './modules/auth/auth.routes';
-import { createSyncRoutes } from './modules/sync/sync.routes';
-import { createUsersRoutes } from './modules/users/users.routes';
-import { InMemoryDataStore } from './storage/memory-store';
-import { PostgresDataStore } from './storage/postgres-store';
-import type { BackendDataStore } from './storage/types';
+import { env, envStatus } from './config/env.js';
+import { SYSTEM_EXERCISES_SEED } from './db/seed-data.js';
+import type { OAuthProvider, VerifiedOAuthIdentity } from './lib/oauth-verifier.js';
+import { rateLimit } from './middlewares/rate-limit.middleware.js';
+import { createAuthRoutes } from './modules/auth/auth.routes.js';
+import { createSyncRoutes } from './modules/sync/sync.routes.js';
+import { createUsersRoutes } from './modules/users/users.routes.js';
+import { InMemoryDataStore } from './storage/memory-store.js';
+import { PostgresDataStore } from './storage/postgres-store.js';
+import type { BackendDataStore } from './storage/types.js';
 
 export interface CreateAppOptions {
   store?: BackendDataStore;
@@ -23,8 +23,8 @@ export interface CreateAppOptions {
   }) => Promise<VerifiedOAuthIdentity>;
 }
 
-export function createApp(options: CreateAppOptions = {}) {
-  const app = new Hono();
+export function createApp(options: CreateAppOptions = {}, appInstance?: Hono) {
+  const app = appInstance ?? new Hono();
   const useMemoryFallback = process.env.USE_IN_MEMORY_DB === 'true';
   const store =
     options.store ??
@@ -67,11 +67,20 @@ export function createApp(options: CreateAppOptions = {}) {
     );
   }
 
+  app.get('/', (c) => {
+    return c.json({
+      ok: true,
+      service: 'jodgym-be',
+      version: '1.0.5',
+      health: '/health',
+    });
+  });
+
   app.get('/health', (c) => {
     return c.json({
       ok: true,
       service: 'jodgym-be',
-      version: '1.0.4',
+      version: '1.0.5',
       runtime: typeof Bun !== 'undefined' ? 'bun' : 'node',
       storage: useMemoryFallback || options.store ? 'memory' : 'postgresql',
       databaseConfigured: envStatus.hasDatabaseUrl,

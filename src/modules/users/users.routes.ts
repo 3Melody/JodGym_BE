@@ -3,8 +3,8 @@ import {
   type AppVariables,
   getAuthUser,
   requireAuth,
-} from '../../middlewares/auth.middleware';
-import type { BackendDataStore } from '../../storage/types';
+} from '../../middlewares/auth.middleware.js';
+import type { BackendDataStore } from '../../storage/types.js';
 
 export function createUsersRoutes(deps: {
   store: BackendDataStore;

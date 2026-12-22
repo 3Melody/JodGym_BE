@@ -5,20 +5,20 @@ import {
   oauthLoginInputSchema,
   refreshInputSchema,
   registerInputSchema,
-} from '../../contracts/sync.contract';
+} from '../../contracts/sync.contract.js';
 import {
   generateOpaqueRefreshToken,
   hashPassword,
   hashRefreshToken,
   signAccessToken,
   verifyPassword,
-} from '../../lib/auth-crypto';
+} from '../../lib/auth-crypto.js';
 import {
   type OAuthProvider,
   type VerifiedOAuthIdentity,
   verifyOAuthIdToken,
-} from '../../lib/oauth-verifier';
-import type { BackendDataStore } from '../../storage/types';
+} from '../../lib/oauth-verifier.js';
+import type { BackendDataStore } from '../../storage/types.js';
 
 export interface AuthRouterDeps {
   store: BackendDataStore;

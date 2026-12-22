@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { env } from '../config/env';
+import { env } from '../config/env.js';
 
 export type OAuthProvider = 'google' | 'apple';
 

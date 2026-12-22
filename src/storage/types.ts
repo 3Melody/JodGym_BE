@@ -6,8 +6,8 @@ import type {
   SyncBatchPayload,
   WorkoutSessionDto,
   WorkoutSetDto,
-} from '../contracts/sync.contract';
-import type { OAuthProvider } from '../lib/oauth-verifier';
+} from '../contracts/sync.contract.js';
+import type { OAuthProvider } from '../lib/oauth-verifier.js';
 
 export interface StoredUser {
   id: string;

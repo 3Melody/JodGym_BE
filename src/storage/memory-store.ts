@@ -1,4 +1,3 @@
-import { SYSTEM_EXERCISES_SEED } from '../../drizzle/seed-data';
 import type {
   ExerciseDto,
   FoodItemDto,
@@ -7,14 +6,15 @@ import type {
   SyncBatchPayload,
   WorkoutSessionDto,
   WorkoutSetDto,
-} from '../contracts/sync.contract';
-import type { OAuthProvider } from '../lib/oauth-verifier';
+} from '../contracts/sync.contract.js';
+import { SYSTEM_EXERCISES_SEED } from '../db/seed-data.js';
+import type { OAuthProvider } from '../lib/oauth-verifier.js';
 import type {
   BackendDataStore,
   StoredRefreshToken,
   StoredUser,
   SyncPullResult,
-} from './types';
+} from './types.js';
 
 function isNewerOrEqual(incomingIso: string, existingIso: string): boolean {
   return Date.parse(incomingIso) >= Date.parse(existingIso);

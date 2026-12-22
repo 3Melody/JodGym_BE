@@ -1,5 +1,5 @@
 import type { Context, MiddlewareHandler } from 'hono';
-import { type AccessTokenPayload, verifyAccessToken } from '../lib/auth-crypto';
+import { type AccessTokenPayload, verifyAccessToken } from '../lib/auth-crypto.js';
 
 export type AppVariables = {
   authUser: AccessTokenPayload;

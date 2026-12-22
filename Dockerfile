@@ -10,6 +10,7 @@ ENV NODE_ENV=production
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
+COPY scripts ./scripts
 COPY drizzle ./drizzle
 EXPOSE 8787
-CMD ["bun", "src/index.ts"]
+CMD ["bun", "scripts/dev-server.ts"]
