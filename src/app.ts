@@ -40,7 +40,11 @@ export function createApp(options: CreateAppOptions = {}) {
     cors({
       origin: (origin) => {
         if (!origin) return allowedOrigins[0] ?? '*';
-        return allowedOrigins.includes(origin) ? origin : null;
+        if (allowedOrigins.includes(origin)) return origin;
+        if (/^https:\/\/jodgym-fe[a-z0-9-]*\.vercel\.app$/i.test(origin)) {
+          return origin;
+        }
+        return null;
       },
       allowHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -63,7 +67,7 @@ export function createApp(options: CreateAppOptions = {}) {
     return c.json({
       ok: true,
       service: 'jodgym-be',
-      version: '1.0.0',
+      version: '1.0.1',
       runtime: 'bun',
       storage: useMemoryFallback || options.store ? 'memory' : 'postgresql',
       timestamp: new Date().toISOString(),
