@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createDbConnection } from './client';
+import postgres from 'postgres';
+import { env } from '../config/env';
 
 async function runMigrations(): Promise<void> {
   const migrationsDir = join(import.meta.dir, '../../drizzle/migrations');
@@ -8,7 +9,13 @@ async function runMigrations(): Promise<void> {
     .filter((file) => file.endsWith('.sql'))
     .sort();
 
-  const { queryClient } = createDbConnection();
+  // Single dedicated connection (max: 1) so BEGIN...COMMIT SQL migration scripts run cleanly
+  const queryClient = postgres(env.DATABASE_URL, {
+    max: 1,
+    idle_timeout: 20,
+    connect_timeout: 15,
+    prepare: false,
+  });
 
   try {
     for (const file of files) {

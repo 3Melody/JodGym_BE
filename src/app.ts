@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { requestId } from 'hono/request-id';
 import { SYSTEM_EXERCISES_SEED } from '../drizzle/seed-data';
-import { env } from './config/env';
+import { env, envStatus } from './config/env';
 import type { OAuthProvider, VerifiedOAuthIdentity } from './lib/oauth-verifier';
 import { rateLimit } from './middlewares/rate-limit.middleware';
 import { createAuthRoutes } from './modules/auth/auth.routes';
@@ -71,9 +71,12 @@ export function createApp(options: CreateAppOptions = {}) {
     return c.json({
       ok: true,
       service: 'jodgym-be',
-      version: '1.0.3',
-      runtime: 'bun',
+      version: '1.0.4',
+      runtime: typeof Bun !== 'undefined' ? 'bun' : 'node',
       storage: useMemoryFallback || options.store ? 'memory' : 'postgresql',
+      databaseConfigured: envStatus.hasDatabaseUrl,
+      jwtConfigured: envStatus.hasCustomJwtSecret,
+      ...(envStatus.warning ? { warning: envStatus.warning } : {}),
       timestamp: new Date().toISOString(),
     });
   });

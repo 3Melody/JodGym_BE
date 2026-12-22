@@ -1,5 +1,9 @@
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import { jwtVerify, SignJWT } from 'jose';
 import { env } from '../config/env';
+
+const scryptAsync = promisify(scrypt);
 
 export interface AccessTokenPayload {
   userId: string;
@@ -48,9 +52,7 @@ export function generateOpaqueRefreshToken(): {
   tokenHash: string;
   expiresAt: Date;
 } {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  const rawToken = Buffer.from(bytes).toString('base64url');
+  const rawToken = randomBytes(32).toString('base64url');
   return {
     rawToken,
     tokenHash: hashRefreshToken(rawToken),
@@ -59,22 +61,41 @@ export function generateOpaqueRefreshToken(): {
 }
 
 export function hashRefreshToken(rawToken: string): string {
-  const hasher = new Bun.CryptoHasher('sha256');
-  hasher.update(rawToken);
-  return hasher.digest('hex');
+  return createHash('sha256').update(rawToken).digest('hex');
 }
 
 export async function hashPassword(plainPassword: string): Promise<string> {
-  return Bun.password.hash(plainPassword, {
-    algorithm: 'argon2id',
-    memoryCost: 19456,
-    timeCost: 2,
-  });
+  if (typeof Bun !== 'undefined' && Bun.password) {
+    return Bun.password.hash(plainPassword, {
+      algorithm: 'argon2id',
+      memoryCost: 19456,
+      timeCost: 2,
+    });
+  }
+
+  const salt = randomBytes(16).toString('hex');
+  const derived = (await scryptAsync(plainPassword, salt, 64)) as Buffer;
+  return `scrypt$${salt}$${derived.toString('hex')}`;
 }
 
 export async function verifyPassword(
   plainPassword: string,
   passwordHash: string,
 ): Promise<boolean> {
-  return Bun.password.verify(plainPassword, passwordHash);
+  if (passwordHash.startsWith('scrypt$')) {
+    const parts = passwordHash.split('$');
+    const salt = parts[1];
+    const expectedHex = parts[2];
+    if (!salt || !expectedHex) return false;
+    const derived = (await scryptAsync(plainPassword, salt, 64)) as Buffer;
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return timingSafeEqual(derived, expected);
+  }
+
+  if (typeof Bun !== 'undefined' && Bun.password) {
+    return Bun.password.verify(plainPassword, passwordHash);
+  }
+
+  return false;
 }
