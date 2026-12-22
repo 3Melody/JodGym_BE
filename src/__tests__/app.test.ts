@@ -55,6 +55,24 @@ describe('JodGym_BE Milestone 1 Foundation', () => {
     expect(payload.error.code).toBe('NOT_FOUND');
   });
 
+  it('allows CORS preflight from jod-gym-fe.vercel.app and preview subdomains', async () => {
+    for (const origin of [
+      'https://jod-gym-fe.vercel.app',
+      'https://jod-gym-fe-git-main-3melodys-projects.vercel.app',
+    ]) {
+      const res = await app.request('/api/v1/auth/register', {
+        method: 'OPTIONS',
+        headers: {
+          Origin: origin,
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'Content-Type, Authorization',
+        },
+      });
+      expect(res.status).toBe(204);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+    }
+  });
+
   it('rejects insecure default JWT secret in production mode', () => {
     expect(() =>
       loadEnv({

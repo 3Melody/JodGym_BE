@@ -31,7 +31,7 @@ export function createApp(options: CreateAppOptions = {}) {
     (useMemoryFallback ? new InMemoryDataStore() : new PostgresDataStore());
 
   const allowedOrigins = env.CORS_ORIGINS.split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
   app.use('*', requestId());
@@ -40,14 +40,18 @@ export function createApp(options: CreateAppOptions = {}) {
     cors({
       origin: (origin) => {
         if (!origin) return allowedOrigins[0] ?? '*';
-        if (allowedOrigins.includes(origin)) return origin;
-        if (/^https:\/\/jodgym-fe[a-z0-9-]*\.vercel\.app$/i.test(origin)) {
+        const normalized = origin.replace(/\/+$/, '');
+        if (allowedOrigins.includes('*') || allowedOrigins.includes(normalized)) {
+          return origin;
+        }
+        if (/^https:\/\/jod-?gym-fe[a-z0-9-]*\.vercel\.app$/i.test(normalized)) {
           return origin;
         }
         return null;
       },
       allowHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      maxAge: 86400,
       credentials: true,
     }),
   );
@@ -67,7 +71,7 @@ export function createApp(options: CreateAppOptions = {}) {
     return c.json({
       ok: true,
       service: 'jodgym-be',
-      version: '1.0.1',
+      version: '1.0.2',
       runtime: 'bun',
       storage: useMemoryFallback || options.store ? 'memory' : 'postgresql',
       timestamp: new Date().toISOString(),
