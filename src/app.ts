@@ -71,7 +71,7 @@ export function createApp(options: CreateAppOptions = {}) {
     return c.json({
       ok: true,
       service: 'jodgym-be',
-      version: '1.0.2',
+      version: '1.0.3',
       runtime: 'bun',
       storage: useMemoryFallback || options.store ? 'memory' : 'postgresql',
       timestamp: new Date().toISOString(),

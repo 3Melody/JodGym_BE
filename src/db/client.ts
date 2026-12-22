@@ -4,11 +4,17 @@ import { env } from '../config/env';
 import * as schema from './schema';
 
 export function createDbConnection(connectionString: string = env.DATABASE_URL) {
+  const isServerless = Boolean(process.env.VERCEL);
+  const isPooledHost =
+    connectionString.includes('-pooler.') ||
+    connectionString.includes('pgbouncer=true');
+
   const queryClient = postgres(connectionString, {
-    max: 10,
+    max: isServerless ? 3 : 10,
     idle_timeout: 20,
     connect_timeout: 10,
-    prepare: true,
+    // Disable prepared statements for PgBouncer / Neon transaction poolers & serverless functions
+    prepare: !(isServerless || isPooledHost),
   });
 
   const db = drizzle(queryClient, { schema });

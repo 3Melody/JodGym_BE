@@ -21,7 +21,15 @@ const envSchema = z.object({
 export type AppEnv = z.infer<typeof envSchema>;
 
 export function loadEnv(rawEnv: Record<string, string | undefined> = process.env): AppEnv {
-  const parsed = envSchema.safeParse(rawEnv);
+  const normalizedEnv = {
+    ...rawEnv,
+    DATABASE_URL:
+      rawEnv.DATABASE_URL ||
+      rawEnv.POSTGRES_URL ||
+      rawEnv.DATABASE_URL_UNPOOLED ||
+      rawEnv.POSTGRES_URL_NON_POOLING,
+  };
+  const parsed = envSchema.safeParse(normalizedEnv);
   if (!parsed.success) {
     const formatted = parsed.error.issues
       .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
