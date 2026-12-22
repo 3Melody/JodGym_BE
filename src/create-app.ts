@@ -71,7 +71,7 @@ export function createApp(options: CreateAppOptions = {}, appInstance?: Hono) {
     return c.json({
       ok: true,
       service: 'jodgym-be',
-      version: '1.0.5',
+      version: '1.0.6',
       health: '/health',
     });
   });
@@ -80,7 +80,7 @@ export function createApp(options: CreateAppOptions = {}, appInstance?: Hono) {
     return c.json({
       ok: true,
       service: 'jodgym-be',
-      version: '1.0.5',
+      version: '1.0.6',
       runtime: typeof Bun !== 'undefined' ? 'bun' : 'node',
       storage: useMemoryFallback || options.store ? 'memory' : 'postgresql',
       databaseConfigured: envStatus.hasDatabaseUrl,

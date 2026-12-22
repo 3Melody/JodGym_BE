@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { createApp } from '../app';
-import { InMemoryDataStore } from '../storage/memory-store';
+import { createApp } from '../create-app.js';
+import { InMemoryDataStore } from '../storage/memory-store.js';
 
 const TEST_SECRET = 'test-jodgym-jwt-secret-key-at-least-32-characters';
 

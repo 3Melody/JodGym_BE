@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { z } from 'zod';
 import { SYSTEM_EXERCISES_SEED } from '../../drizzle/seed-data';
-import { createApp } from '../app';
-import { loadEnv } from '../config/env';
+import { createApp } from '../create-app.js';
+import { loadEnv } from '../config/env.js';
 
 describe('JodGym_BE Milestone 1 Foundation', () => {
   const app = createApp();
