@@ -5,6 +5,20 @@ export const isoDateTimeSchema = z.string().datetime({ offset: true });
 export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const genderSchema = z.enum(['male', 'female']);
+export const trainingLocationSchema = z.enum(['gym', 'home']);
+export const homeEquipmentItemSchema = z.enum([
+  'dumbbell',
+  'barbell',
+  'pullup_bar',
+  'band',
+  'bench',
+]);
+export const presetLocationTargetSchema = z.enum([
+  'all',
+  'gym',
+  'home_bodyweight',
+  'home_equipped',
+]);
 export const physiqueGoalSchema = z.enum([
   'v_taper',
   'lean_defined',
@@ -99,6 +113,8 @@ export const profileDtoSchema = z.object({
   heightCm: z.number().min(100).max(250).nullable().default(null),
   trainingDaysPerWeek: z.number().int().min(1).max(7).nullable().default(null),
   physiqueGoal: physiqueGoalSchema.nullable().default(null),
+  trainingLocation: trainingLocationSchema.default('gym'),
+  homeEquipment: z.array(homeEquipmentItemSchema).max(10).default([]),
   onboardingCompleted: z.boolean().default(false),
 });
 
@@ -135,6 +151,7 @@ export const workoutPresetDtoSchema = z.object({
   description: z.string().max(500).nullable().default(null),
   focusTag: presetFocusTagSchema.default('general'),
   genderTarget: z.enum(['male', 'female', 'all']).default('all'),
+  locationTarget: presetLocationTargetSchema.default('all'),
   isPublic: z.boolean().default(false),
   isSystemCoach: z.boolean().optional().default(false),
   cloneCount: z.number().int().min(0).default(0),
@@ -217,9 +234,12 @@ export const syncPullQuerySchema = z.object({
 export const publicPresetsQuerySchema = z.object({
   focus: z.string().optional(),
   gender: z.enum(['male', 'female', 'all']).optional(),
+  location: z.enum(['all', 'gym', 'home_bodyweight', 'home_equipped']).optional(),
   q: z.string().trim().max(100).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
+
+export type HomeEquipmentItemDto = z.infer<typeof homeEquipmentItemSchema>;
 
 export type ProfileDto = z.infer<typeof profileDtoSchema>;
 export type ExerciseDto = z.infer<typeof exerciseDtoSchema>;

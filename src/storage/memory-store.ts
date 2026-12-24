@@ -120,6 +120,8 @@ export class InMemoryDataStore implements BackendDataStore {
       heightCm: null,
       trainingDaysPerWeek: null,
       physiqueGoal: null,
+      trainingLocation: 'gym',
+      homeEquipment: [],
       onboardingCompleted: false,
       createdAt: now,
       updatedAt: now,
@@ -469,6 +471,7 @@ export class InMemoryDataStore implements BackendDataStore {
     const combined = [...coachItems, ...userPublic];
     const focus = filter?.focus?.trim();
     const gender = filter?.gender;
+    const location = filter?.location;
     const q = filter?.q?.trim().toLowerCase();
 
     const filtered = combined.filter((item) => {
@@ -478,6 +481,14 @@ export class InMemoryDataStore implements BackendDataStore {
         gender !== 'all' &&
         item.genderTarget !== 'all' &&
         item.genderTarget !== gender
+      ) {
+        return false;
+      }
+      if (
+        location &&
+        location !== 'all' &&
+        item.locationTarget !== 'all' &&
+        item.locationTarget !== location
       ) {
         return false;
       }

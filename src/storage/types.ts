@@ -44,6 +44,7 @@ export interface SyncPullResult {
 export interface PublicPresetsFilter {
   focus?: string;
   gender?: 'male' | 'female' | 'all';
+  location?: 'all' | 'gym' | 'home_bodyweight' | 'home_equipped';
   q?: string;
   limit?: number;
 }

@@ -67,6 +67,8 @@ function mapProfile(row: ProfileRecord): ProfileDto {
     heightCm: row.heightCm !== null && row.heightCm !== undefined ? Number(row.heightCm) : null,
     trainingDaysPerWeek: row.trainingDaysPerWeek ?? null,
     physiqueGoal: row.physiqueGoal ?? null,
+    trainingLocation: row.trainingLocation ?? 'gym',
+    homeEquipment: Array.isArray(row.homeEquipment) ? row.homeEquipment : [],
     onboardingCompleted: Boolean(row.onboardingCompleted),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -186,6 +188,7 @@ function mapWorkoutPreset(row: WorkoutPresetRecord): WorkoutPresetDto {
     description: row.description,
     focusTag: row.focusTag,
     genderTarget: row.genderTarget,
+    locationTarget: row.locationTarget ?? 'all',
     isPublic: row.isPublic,
     isSystemCoach: false,
     cloneCount: row.cloneCount,
@@ -491,6 +494,8 @@ export class PostgresDataStore implements BackendDataStore {
                 : null,
             trainingDaysPerWeek: item.trainingDaysPerWeek ?? null,
             physiqueGoal: item.physiqueGoal ?? null,
+            trainingLocation: item.trainingLocation ?? 'gym',
+            homeEquipment: item.homeEquipment ?? [],
             onboardingCompleted: item.onboardingCompleted ?? false,
             createdAt: new Date(item.createdAt),
             updatedAt: new Date(item.updatedAt),
@@ -614,6 +619,7 @@ export class PostgresDataStore implements BackendDataStore {
             description: item.description,
             focusTag: item.focusTag,
             genderTarget: item.genderTarget,
+            locationTarget: item.locationTarget ?? 'all',
             isPublic: item.isPublic,
             items: item.items,
             createdAt: new Date(item.createdAt),
@@ -948,6 +954,7 @@ export class PostgresDataStore implements BackendDataStore {
 
     const focus = filter?.focus?.trim();
     const gender = filter?.gender;
+    const location = filter?.location;
     const q = filter?.q?.trim().toLowerCase();
 
     const filtered = combined.filter((item) => {
@@ -957,6 +964,14 @@ export class PostgresDataStore implements BackendDataStore {
         gender !== 'all' &&
         item.genderTarget !== 'all' &&
         item.genderTarget !== gender
+      ) {
+        return false;
+      }
+      if (
+        location &&
+        location !== 'all' &&
+        item.locationTarget !== 'all' &&
+        item.locationTarget !== location
       ) {
         return false;
       }

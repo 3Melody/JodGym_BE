@@ -12,7 +12,10 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { WorkoutPresetItemDto } from '../../contracts/sync.contract.js';
+import type {
+  HomeEquipmentItemDto,
+  WorkoutPresetItemDto,
+} from '../../contracts/sync.contract.js';
 
 // ----------------------------------------------------------------------------
 // 1. AUTHENTICATION TABLES
@@ -95,6 +98,13 @@ export const profiles = pgTable(
         'athletic_fit',
       ],
     }),
+    trainingLocation: text('training_location', { enum: ['gym', 'home'] })
+      .default('gym')
+      .notNull(),
+    homeEquipment: jsonb('home_equipment')
+      .$type<HomeEquipmentItemDto[]>()
+      .default([])
+      .notNull(),
     onboardingCompleted: boolean('onboarding_completed').default(false).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -297,6 +307,11 @@ export const workoutPresets = pgTable(
       .default('general')
       .notNull(),
     genderTarget: text('gender_target', { enum: ['male', 'female', 'all'] })
+      .default('all')
+      .notNull(),
+    locationTarget: text('location_target', {
+      enum: ['all', 'gym', 'home_bodyweight', 'home_equipped'],
+    })
       .default('all')
       .notNull(),
     isPublic: boolean('is_public').default(false).notNull(),

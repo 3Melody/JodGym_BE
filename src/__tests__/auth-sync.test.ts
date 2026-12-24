@@ -129,7 +129,7 @@ describe('JodGym_BE Auth, Account Deletion & Single-Roundtrip LWW Sync', () => {
       changes: { exercises: unknown[]; profiles: unknown[] };
       nextSeq: number;
     };
-    expect(pull0Body.changes.exercises.length).toBe(34);
+    expect(pull0Body.changes.exercises.length).toBe(52);
     expect(pull0Body.changes.profiles.length).toBe(1);
     const cursorAfterInit = pull0Body.nextSeq;
 

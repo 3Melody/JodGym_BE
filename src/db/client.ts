@@ -2,6 +2,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { env } from '../config/env.js';
 import * as schema from './schema/index.js';
+import { SYSTEM_EXERCISES_SEED } from './seed-data.js';
 
 export function createDbConnection(connectionString: string = env.DATABASE_URL) {
   const isServerless = Boolean(process.env.VERCEL);
@@ -13,7 +14,6 @@ export function createDbConnection(connectionString: string = env.DATABASE_URL) 
     max: isServerless ? 3 : 10,
     idle_timeout: 20,
     connect_timeout: 10,
-    // Disable prepared statements for PgBouncer / Neon transaction poolers & serverless functions
     prepare: !(isServerless || isPooledHost),
   });
 
@@ -32,8 +32,8 @@ export function getDb() {
 }
 
 /**
- * Idempotently upgrades existing v1.0.x PostgreSQL schemas with v1.1.0 Coach & Preset tables/columns
- * once per serverless cold start so zero manual CLI migrations are required on deployment.
+ * Idempotently upgrades existing PostgreSQL schemas with v1.1.0–v1.2.0 columns,
+ * workout_presets table, and the 52 canonical Gym + Home/Bodyweight system exercises.
  */
 export function ensureRuntimeSchemaUpgraded(): Promise<void> {
   if (schemaUpgradePromise) return schemaUpgradePromise;
@@ -51,6 +51,8 @@ export function ensureRuntimeSchemaUpgraded(): Promise<void> {
         ADD COLUMN IF NOT EXISTS height_cm NUMERIC(5, 1),
         ADD COLUMN IF NOT EXISTS training_days_per_week INTEGER,
         ADD COLUMN IF NOT EXISTS physique_goal TEXT,
+        ADD COLUMN IF NOT EXISTS training_location TEXT NOT NULL DEFAULT 'gym',
+        ADD COLUMN IF NOT EXISTS home_equipment JSONB NOT NULL DEFAULT '[]'::jsonb,
         ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE
     `;
 
@@ -63,6 +65,7 @@ export function ensureRuntimeSchemaUpgraded(): Promise<void> {
         description       TEXT,
         focus_tag         TEXT NOT NULL DEFAULT 'general',
         gender_target     TEXT NOT NULL DEFAULT 'all',
+        location_target   TEXT NOT NULL DEFAULT 'all',
         is_public         BOOLEAN NOT NULL DEFAULT FALSE,
         clone_count       INTEGER NOT NULL DEFAULT 0,
         items             JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -72,6 +75,11 @@ export function ensureRuntimeSchemaUpgraded(): Promise<void> {
         sync_seq          BIGINT NOT NULL DEFAULT 0,
         deleted_at        TIMESTAMPTZ
       )
+    `;
+
+    await sqlClient`
+      ALTER TABLE public.workout_presets
+        ADD COLUMN IF NOT EXISTS location_target TEXT NOT NULL DEFAULT 'all'
     `;
 
     await sqlClient`
@@ -99,6 +107,15 @@ export function ensureRuntimeSchemaUpgraded(): Promise<void> {
       END
       $$;
     `;
+
+    // Ensure any newly added Home & Bodyweight system exercises exist in PostgreSQL
+    for (const ex of SYSTEM_EXERCISES_SEED) {
+      await sqlClient`
+        INSERT INTO public.exercises (id, user_id, is_system, name, name_th, muscle_group, equipment_type, notes)
+        VALUES (${ex.id}, NULL, TRUE, ${ex.name}, ${ex.nameTh}, ${ex.muscleGroup}, ${ex.equipmentType}, ${ex.notes})
+        ON CONFLICT (id) DO NOTHING
+      `;
+    }
   })().catch((err) => {
     schemaUpgradePromise = null;
     throw err;
