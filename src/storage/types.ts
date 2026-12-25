@@ -1,4 +1,5 @@
 import type {
+  BodyCheckinDto,
   ExerciseDto,
   FoodItemDto,
   FoodLogDto,
@@ -36,6 +37,7 @@ export interface SyncPullResult {
     workout_sets: WorkoutSetDto[];
     food_items: FoodItemDto[];
     food_logs: FoodLogDto[];
+    body_checkins: BodyCheckinDto[];
   };
   nextSeq: number;
   hasMore: boolean;

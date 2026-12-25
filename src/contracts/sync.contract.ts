@@ -6,6 +6,7 @@ export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const genderSchema = z.enum(['male', 'female']);
 export const trainingLocationSchema = z.enum(['gym', 'home']);
+export const checkinFrequencySchema = z.enum(['weekly', 'monthly', 'off']);
 export const homeEquipmentItemSchema = z.enum([
   'dumbbell',
   'barbell',
@@ -113,9 +114,12 @@ export const profileDtoSchema = z.object({
   heightCm: z.number().min(100).max(250).nullable().default(null),
   trainingDaysPerWeek: z.number().int().min(1).max(7).nullable().default(null),
   physiqueGoal: physiqueGoalSchema.nullable().default(null),
-  trainingLocation: trainingLocationSchema.default('gym'),
+  trainingLocation: z.enum(['gym', 'home']).default('gym'),
   homeEquipment: z.array(homeEquipmentItemSchema).max(10).default([]),
   onboardingCompleted: z.boolean().default(false),
+  checkinFrequency: checkinFrequencySchema.default('weekly'),
+  checkinWeekday: z.number().int().min(0).max(6).default(0),
+  checkinMonthDay: z.number().int().min(1).max(28).default(1),
 });
 
 export const exerciseDtoSchema = z.object({
@@ -216,6 +220,18 @@ export const foodLogDtoSchema = z.object({
   loggedAt: isoDateTimeSchema,
 });
 
+export const bodyCheckinDtoSchema = z.object({
+  ...syncMetaFields,
+  id: uuidSchema,
+  userId: uuidSchema,
+  checkedDate: isoDateSchema,
+  weightKg: z.number().gt(0).max(500),
+  bodyFatPercent: z.number().min(1).max(75).nullable().default(null),
+  muscleMassKg: z.number().gt(0).max(250).nullable().default(null),
+  waistCm: z.number().gt(0).max(300).nullable().default(null),
+  notes: z.string().max(500).nullable().default(null),
+});
+
 export const syncBatchPayloadSchema = z.object({
   profiles: z.array(profileDtoSchema).max(50).default([]),
   exercises: z.array(exerciseDtoSchema).max(200).default([]),
@@ -224,6 +240,7 @@ export const syncBatchPayloadSchema = z.object({
   workout_sets: z.array(workoutSetDtoSchema).max(1000).default([]),
   food_items: z.array(foodItemDtoSchema).max(500).default([]),
   food_logs: z.array(foodLogDtoSchema).max(1000).default([]),
+  body_checkins: z.array(bodyCheckinDtoSchema).max(500).default([]),
 });
 
 export const syncPullQuerySchema = z.object({
@@ -249,4 +266,5 @@ export type WorkoutSessionDto = z.infer<typeof workoutSessionDtoSchema>;
 export type WorkoutSetDto = z.infer<typeof workoutSetDtoSchema>;
 export type FoodItemDto = z.infer<typeof foodItemDtoSchema>;
 export type FoodLogDto = z.infer<typeof foodLogDtoSchema>;
+export type BodyCheckinDto = z.infer<typeof bodyCheckinDtoSchema>;
 export type SyncBatchPayload = z.infer<typeof syncBatchPayloadSchema>;

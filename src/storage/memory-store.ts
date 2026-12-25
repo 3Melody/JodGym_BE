@@ -1,4 +1,5 @@
 import type {
+  BodyCheckinDto,
   ExerciseDto,
   FoodItemDto,
   FoodLogDto,
@@ -41,6 +42,7 @@ export class InMemoryDataStore implements BackendDataStore {
   private sets = new Map<string, WorkoutSetDto>();
   private foodItems = new Map<string, FoodItemDto>();
   private foodLogs = new Map<string, FoodLogDto>();
+  private bodyCheckins = new Map<string, BodyCheckinDto>();
 
   constructor() {
     const seedTime = '2026-01-01T00:00:00.000Z';
@@ -123,6 +125,9 @@ export class InMemoryDataStore implements BackendDataStore {
       trainingLocation: 'gym',
       homeEquipment: [],
       onboardingCompleted: false,
+      checkinFrequency: 'weekly',
+      checkinWeekday: 0,
+      checkinMonthDay: 1,
       createdAt: now,
       updatedAt: now,
       serverUpdatedAt: now,
@@ -226,6 +231,9 @@ export class InMemoryDataStore implements BackendDataStore {
     for (const [k, v] of this.foodLogs) {
       if (v.userId === userId) this.foodLogs.delete(k);
     }
+    for (const [k, v] of this.bodyCheckins) {
+      if (v.userId === userId) this.bodyCheckins.delete(k);
+    }
     return true;
   }
 
@@ -242,6 +250,7 @@ export class InMemoryDataStore implements BackendDataStore {
       workout_sets: [],
       food_items: [],
       food_logs: [],
+      body_checkins: [],
     };
 
     for (const item of batch.profiles) {
@@ -383,6 +392,24 @@ export class InMemoryDataStore implements BackendDataStore {
       applied.food_logs.push(next);
     }
 
+    for (const item of batch.body_checkins ?? []) {
+      const existing = this.bodyCheckins.get(item.id);
+      if (existing && existing.userId !== userId) continue;
+      if (existing && !isNewerOrEqual(item.updatedAt, existing.updatedAt)) {
+        applied.body_checkins.push(existing);
+        continue;
+      }
+      const next: BodyCheckinDto = {
+        ...item,
+        userId,
+        createdAt: existing?.createdAt ?? item.createdAt,
+        serverUpdatedAt: nowIso,
+        syncSeq: this.nextSeq(),
+      };
+      this.bodyCheckins.set(item.id, next);
+      applied.body_checkins.push(next);
+    }
+
     return applied;
   }
 
@@ -424,6 +451,9 @@ export class InMemoryDataStore implements BackendDataStore {
     const fl = collect(
       Array.from(this.foodLogs.values()).filter((r) => r.userId === userId),
     );
+    const bc = collect(
+      Array.from(this.bodyCheckins.values()).filter((r) => r.userId === userId),
+    );
 
     const allSeqs = [
       afterSeq,
@@ -434,6 +464,7 @@ export class InMemoryDataStore implements BackendDataStore {
       ...wset.sliced.map((r) => r.syncSeq ?? afterSeq),
       ...fi.sliced.map((r) => r.syncSeq ?? afterSeq),
       ...fl.sliced.map((r) => r.syncSeq ?? afterSeq),
+      ...bc.sliced.map((r) => r.syncSeq ?? afterSeq),
     ];
 
     return {
@@ -445,6 +476,7 @@ export class InMemoryDataStore implements BackendDataStore {
         workout_sets: wset.sliced,
         food_items: fi.sliced,
         food_logs: fl.sliced,
+        body_checkins: bc.sliced,
       },
       nextSeq: Math.max(...allSeqs),
       hasMore:
@@ -454,7 +486,8 @@ export class InMemoryDataStore implements BackendDataStore {
         ws.overflow ||
         wset.overflow ||
         fi.overflow ||
-        fl.overflow,
+        fl.overflow ||
+        bc.overflow,
     };
   }
 

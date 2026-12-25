@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import type {
+  BodyCheckinDto,
   ExerciseDto,
   FoodItemDto,
   FoodLogDto,
@@ -12,6 +13,8 @@ import type {
 import { ensureRuntimeSchemaUpgraded, getDb } from '../db/client.js';
 import { OFFICIAL_COACH_PRESETS } from '../db/coach-presets-seed.js';
 import {
+  type BodyCheckinRecord,
+  bodyCheckins,
   type ExerciseRecord,
   exercises,
   type FoodItemRecord,
@@ -70,6 +73,9 @@ function mapProfile(row: ProfileRecord): ProfileDto {
     trainingLocation: row.trainingLocation ?? 'gym',
     homeEquipment: Array.isArray(row.homeEquipment) ? row.homeEquipment : [],
     onboardingCompleted: Boolean(row.onboardingCompleted),
+    checkinFrequency: row.checkinFrequency ?? 'weekly',
+    checkinWeekday: row.checkinWeekday ?? 0,
+    checkinMonthDay: row.checkinMonthDay ?? 1,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     serverUpdatedAt: row.serverUpdatedAt.toISOString(),
@@ -193,6 +199,33 @@ function mapWorkoutPreset(row: WorkoutPresetRecord): WorkoutPresetDto {
     isSystemCoach: false,
     cloneCount: row.cloneCount,
     items: Array.isArray(row.items) ? row.items : [],
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    serverUpdatedAt: row.serverUpdatedAt.toISOString(),
+    syncSeq: row.syncSeq,
+    deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
+  };
+}
+
+function mapBodyCheckin(row: BodyCheckinRecord): BodyCheckinDto {
+  return {
+    id: row.id,
+    userId: row.userId,
+    checkedDate: row.checkedDate,
+    weightKg: Number(row.weightKg),
+    bodyFatPercent:
+      row.bodyFatPercent !== null && row.bodyFatPercent !== undefined
+        ? Number(row.bodyFatPercent)
+        : null,
+    muscleMassKg:
+      row.muscleMassKg !== null && row.muscleMassKg !== undefined
+        ? Number(row.muscleMassKg)
+        : null,
+    waistCm:
+      row.waistCm !== null && row.waistCm !== undefined
+        ? Number(row.waistCm)
+        : null,
+    notes: row.notes,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     serverUpdatedAt: row.serverUpdatedAt.toISOString(),
@@ -467,6 +500,7 @@ export class PostgresDataStore implements BackendDataStore {
         workout_sets: [],
         food_items: [],
         food_logs: [],
+        body_checkins: [],
       };
 
       // Priority 1: profiles (merge by unique user_id; DB trigger enforces LWW)
@@ -497,6 +531,9 @@ export class PostgresDataStore implements BackendDataStore {
             trainingLocation: item.trainingLocation ?? 'gym',
             homeEquipment: item.homeEquipment ?? [],
             onboardingCompleted: item.onboardingCompleted ?? false,
+            checkinFrequency: item.checkinFrequency ?? 'weekly',
+            checkinWeekday: item.checkinWeekday ?? 0,
+            checkinMonthDay: item.checkinMonthDay ?? 1,
             createdAt: new Date(item.createdAt),
             updatedAt: new Date(item.updatedAt),
             deletedAt: item.deletedAt ? new Date(item.deletedAt) : null,
@@ -522,7 +559,12 @@ export class PostgresDataStore implements BackendDataStore {
                   : null,
               trainingDaysPerWeek: item.trainingDaysPerWeek ?? null,
               physiqueGoal: item.physiqueGoal ?? null,
+              trainingLocation: item.trainingLocation ?? 'gym',
+              homeEquipment: item.homeEquipment ?? [],
               onboardingCompleted: item.onboardingCompleted ?? false,
+              checkinFrequency: item.checkinFrequency ?? 'weekly',
+              checkinWeekday: item.checkinWeekday ?? 0,
+              checkinMonthDay: item.checkinMonthDay ?? 1,
               updatedAt: new Date(item.updatedAt),
               deletedAt: item.deletedAt ? new Date(item.deletedAt) : null,
             },
@@ -800,6 +842,46 @@ export class PostgresDataStore implements BackendDataStore {
         if (rows[0]) applied.food_logs.push(mapFoodLog(rows[0]));
       }
 
+      // Priority 4c: body_checkins
+      for (const item of batch.body_checkins ?? []) {
+        const rows = await tx
+          .insert(bodyCheckins)
+          .values({
+            id: item.id,
+            userId,
+            checkedDate: item.checkedDate,
+            weightKg: String(item.weightKg),
+            bodyFatPercent:
+              item.bodyFatPercent !== null ? String(item.bodyFatPercent) : null,
+            muscleMassKg:
+              item.muscleMassKg !== null ? String(item.muscleMassKg) : null,
+            waistCm: item.waistCm !== null ? String(item.waistCm) : null,
+            notes: item.notes,
+            createdAt: new Date(item.createdAt),
+            updatedAt: new Date(item.updatedAt),
+            deletedAt: item.deletedAt ? new Date(item.deletedAt) : null,
+          })
+          .onConflictDoUpdate({
+            target: bodyCheckins.id,
+            set: {
+              checkedDate: item.checkedDate,
+              weightKg: String(item.weightKg),
+              bodyFatPercent:
+                item.bodyFatPercent !== null ? String(item.bodyFatPercent) : null,
+              muscleMassKg:
+                item.muscleMassKg !== null ? String(item.muscleMassKg) : null,
+              waistCm: item.waistCm !== null ? String(item.waistCm) : null,
+              notes: item.notes,
+              updatedAt: new Date(item.updatedAt),
+              deletedAt: item.deletedAt ? new Date(item.deletedAt) : null,
+            },
+            setWhere: eq(bodyCheckins.userId, userId),
+          })
+          .returning();
+
+        if (rows[0]) applied.body_checkins.push(mapBodyCheckin(rows[0]));
+      }
+
       return applied;
     });
   }
@@ -822,6 +904,7 @@ export class PostgresDataStore implements BackendDataStore {
           setRows,
           foodItemRows,
           foodLogRows,
+          bodyCheckinRows,
         ] = await Promise.all([
           tx
             .select()
@@ -882,6 +965,17 @@ export class PostgresDataStore implements BackendDataStore {
             .where(and(eq(foodLogs.userId, userId), gt(foodLogs.syncSeq, afterSeq)))
             .orderBy(asc(foodLogs.syncSeq))
             .limit(limit + 1),
+          tx
+            .select()
+            .from(bodyCheckins)
+            .where(
+              and(
+                eq(bodyCheckins.userId, userId),
+                gt(bodyCheckins.syncSeq, afterSeq),
+              ),
+            )
+            .orderBy(asc(bodyCheckins.syncSeq))
+            .limit(limit + 1),
         ]);
 
         const hasMore =
@@ -891,7 +985,8 @@ export class PostgresDataStore implements BackendDataStore {
           sessionRows.length > limit ||
           setRows.length > limit ||
           foodItemRows.length > limit ||
-          foodLogRows.length > limit;
+          foodLogRows.length > limit ||
+          bodyCheckinRows.length > limit;
 
         const slicedProfiles = profileRows.slice(0, limit).map(mapProfile);
         const slicedExercises = exerciseRows.slice(0, limit).map(mapExercise);
@@ -900,6 +995,9 @@ export class PostgresDataStore implements BackendDataStore {
         const slicedSets = setRows.slice(0, limit).map(mapWorkoutSet);
         const slicedFoodItems = foodItemRows.slice(0, limit).map(mapFoodItem);
         const slicedFoodLogs = foodLogRows.slice(0, limit).map(mapFoodLog);
+        const slicedBodyCheckins = bodyCheckinRows
+          .slice(0, limit)
+          .map(mapBodyCheckin);
 
         const allSeqs = [
           afterSeq,
@@ -910,6 +1008,7 @@ export class PostgresDataStore implements BackendDataStore {
           ...slicedSets.map((r) => r.syncSeq ?? afterSeq),
           ...slicedFoodItems.map((r) => r.syncSeq ?? afterSeq),
           ...slicedFoodLogs.map((r) => r.syncSeq ?? afterSeq),
+          ...slicedBodyCheckins.map((r) => r.syncSeq ?? afterSeq),
         ];
 
         return {
@@ -921,6 +1020,7 @@ export class PostgresDataStore implements BackendDataStore {
             workout_sets: slicedSets,
             food_items: slicedFoodItems,
             food_logs: slicedFoodLogs,
+            body_checkins: slicedBodyCheckins,
           },
           nextSeq: Math.max(...allSeqs),
           hasMore,

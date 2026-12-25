@@ -106,6 +106,13 @@ export const profiles = pgTable(
       .default([])
       .notNull(),
     onboardingCompleted: boolean('onboarding_completed').default(false).notNull(),
+    checkinFrequency: text('checkin_frequency', {
+      enum: ['weekly', 'monthly', 'off'],
+    })
+      .default('weekly')
+      .notNull(),
+    checkinWeekday: integer('checkin_weekday').default(0).notNull(),
+    checkinMonthDay: integer('checkin_month_day').default(1).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     serverUpdatedAt: timestamp('server_updated_at', { withTimezone: true })
@@ -331,6 +338,33 @@ export const workoutPresets = pgTable(
   ],
 );
 
+export const bodyCheckins = pgTable(
+  'body_checkins',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    checkedDate: date('checked_date', { mode: 'string' }).notNull(),
+    weightKg: numeric('weight_kg', { precision: 5, scale: 2 }).notNull(),
+    bodyFatPercent: numeric('body_fat_percent', { precision: 4, scale: 1 }),
+    muscleMassKg: numeric('muscle_mass_kg', { precision: 5, scale: 2 }),
+    waistCm: numeric('waist_cm', { precision: 5, scale: 1 }),
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    serverUpdatedAt: timestamp('server_updated_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    syncSeq: bigint('sync_seq', { mode: 'number' }).default(0).notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('idx_body_checkins_user_sync_seq').on(table.userId, table.syncSeq),
+    index('idx_body_checkins_user_date').on(table.userId, table.checkedDate),
+  ],
+);
+
 export type UserRecord = typeof users.$inferSelect;
 export type ProfileRecord = typeof profiles.$inferSelect;
 export type ExerciseRecord = typeof exercises.$inferSelect;
@@ -339,3 +373,4 @@ export type WorkoutSessionRecord = typeof workoutSessions.$inferSelect;
 export type WorkoutSetRecord = typeof workoutSets.$inferSelect;
 export type FoodItemRecord = typeof foodItems.$inferSelect;
 export type FoodLogRecord = typeof foodLogs.$inferSelect;
+export type BodyCheckinRecord = typeof bodyCheckins.$inferSelect;

@@ -53,7 +53,10 @@ export function ensureRuntimeSchemaUpgraded(): Promise<void> {
         ADD COLUMN IF NOT EXISTS physique_goal TEXT,
         ADD COLUMN IF NOT EXISTS training_location TEXT NOT NULL DEFAULT 'gym',
         ADD COLUMN IF NOT EXISTS home_equipment JSONB NOT NULL DEFAULT '[]'::jsonb,
-        ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE
+        ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS checkin_frequency TEXT NOT NULL DEFAULT 'weekly',
+        ADD COLUMN IF NOT EXISTS checkin_weekday INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS checkin_month_day INTEGER NOT NULL DEFAULT 1
     `;
 
     await sqlClient`
@@ -101,6 +104,49 @@ export function ensureRuntimeSchemaUpgraded(): Promise<void> {
         ) THEN
           CREATE TRIGGER trg_workout_presets_sync
             BEFORE INSERT OR UPDATE ON public.workout_presets
+            FOR EACH ROW
+            EXECUTE FUNCTION public.handle_sync_timestamps();
+        END IF;
+      END
+      $$;
+    `;
+
+    await sqlClient`
+      CREATE TABLE IF NOT EXISTS public.body_checkins (
+        id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id           UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+        checked_date      DATE NOT NULL,
+        weight_kg         NUMERIC(5, 2) NOT NULL CHECK (weight_kg > 0 AND weight_kg <= 500),
+        body_fat_percent  NUMERIC(4, 1),
+        muscle_mass_kg    NUMERIC(5, 2),
+        waist_cm          NUMERIC(5, 1),
+        notes             TEXT,
+        created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        server_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        sync_seq          BIGINT NOT NULL DEFAULT 0,
+        deleted_at        TIMESTAMPTZ
+      )
+    `;
+
+    await sqlClient`
+      CREATE INDEX IF NOT EXISTS idx_body_checkins_user_sync_seq
+        ON public.body_checkins (user_id, sync_seq)
+    `;
+
+    await sqlClient`
+      CREATE INDEX IF NOT EXISTS idx_body_checkins_user_date
+        ON public.body_checkins (user_id, checked_date DESC)
+    `;
+
+    await sqlClient`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_trigger WHERE tgname = 'trg_body_checkins_sync'
+        ) THEN
+          CREATE TRIGGER trg_body_checkins_sync
+            BEFORE INSERT OR UPDATE ON public.body_checkins
             FOR EACH ROW
             EXECUTE FUNCTION public.handle_sync_timestamps();
         END IF;
